@@ -4810,3 +4810,44 @@ select.ms-pick {
   color: var(--text);
   border-color: var(--muted);
 }
+
+/* the milestone(s) set for the picked day stand out in the list */
+.ms-sec .ms-item {
+  padding-left: 8px;
+  padding-right: 4px;
+  margin: 0 -8px 0 -8px;
+  border-radius: 10px;
+  transition: background var(--t) ease, box-shadow var(--t) ease;
+}
+.ms-sec .ms-item.on-day {
+  background: color-mix(in srgb, var(--blue) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 55%, transparent);
+  border-bottom-color: transparent;
+}
+.ms-sec .ms-item > .icon {
+  opacity: 0;
+  transition: opacity var(--t-fast) ease;
+}
+.ms-sec .ms-item:hover > .icon,
+.ms-sec .ms-item > .icon:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ms-sec .ms-item > .icon {
+    opacity: 0.6;
+  }
+}
+
+/* the picked day stays pinned too; a long day scrolls inside itself */
+@media (min-width: 1101px) and (min-height: 640px) {
+  .gp-day-top .day-list {
+    max-height: 132px;
+    overflow-y: auto;
+  }
+}
+.gp-day-top.stuck {
+  margin-left: -8px;
+  margin-right: -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+}

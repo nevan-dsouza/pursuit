@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore, uid, type Ws } from './store'
 import { SpacePicker } from './SpaceUI'
 import { SPACES } from './config'
@@ -408,6 +408,16 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
   const msByDay = new Map<string, string[]>()
   for (const m of milestones) msByDay.set(m.date, [...(msByDay.get(m.date) ?? []), m.title])
   const dayMilestones = milestones.filter((m) => m.date === day)
+  // picking a day brings its milestone into view inside the panel (the page itself does not move)
+  const dayPanel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = dayPanel.current
+    const hit = box?.querySelector<HTMLElement>('.ms-item.on-day')
+    if (!box || !hit || box.scrollHeight <= box.clientHeight + 1) return
+    const [b, h] = [box.getBoundingClientRect(), hit.getBoundingClientRect()]
+    const head = box.querySelector<HTMLElement>('.gp-day-top')?.offsetHeight ?? 0 // the day's own block stays pinned above the list
+    if (h.top < b.top + head + 8 || h.bottom > b.bottom - 8) box.scrollTo({ top: box.scrollTop + h.top - b.top - head - Math.max(8, (b.height - head - h.height) / 2), behavior: 'smooth' })
+  }, [day])
   const nextMs = milestones.find((m) => !m.done && m.date >= t)
   const dayAll = s.logs.filter((l) => l.goalId === goal.id && l.date === day).sort((a, b) => a.createdAt - b.createdAt)
   const dayLogs = dayAll.filter((l) => !l.note) // notes are long: they open in their own window
@@ -558,7 +568,7 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
             const mt = allTasks.filter((x) => x.milestoneId === m.id)
             const md = mt.filter((x) => x.status === 'done').length
             return (
-              <div key={m.id} className="ms-item">
+              <div key={m.id} className={`ms-item ${m.date === day ? 'on-day' : ''}`}>
                 <button
                   className={`check ${m.done ? 'on' : ''}`}
                   onClick={() =>
@@ -596,6 +606,20 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
                     <span className="muted small ms-none">No tasks linked yet</span>
                   )}
                 </button>
+                <button
+                  className="icon"
+                  title="Delete milestone"
+                  onClick={() => {
+                    set((st) => ({
+                      ...st,
+                      milestones: st.milestones.filter((x) => x.id !== m.id),
+                      tasks: st.tasks.map((x) => (x.milestoneId === m.id ? { ...x, milestoneId: null } : x)),
+                    }))
+                    toast('Milestone deleted', { label: 'Undo', run: () => set((st) => ({ ...st, milestones: [...st.milestones, m], tasks: st.tasks.map((x) => (mt.some((y) => y.id === x.id) ? { ...x, milestoneId: m.id } : x)) })) })
+                  }}
+                >
+                  ×
+                </button>
               </div>
             )
           })}
@@ -610,8 +634,8 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
         <Grid start={from} deadline={goal.deadline} end={end} counts={logsByDay(s, goal.id)} milestones={msByDay} selected={day} onSelect={(d) => pick(d === day ? null : d)} />
       </div>
 
-      <div className="card gp-day">
-      <div className={`gp-day-top ${day ? '' : 'stuck'}`} key={day ?? 'none'}>
+      <div className="card gp-day" ref={dayPanel}>
+      <div className="gp-day-top stuck" key={day ?? 'none'}>
         {!day ? (
             <div className="day-hint">
               <span className="day-hint-ico" aria-hidden>
@@ -683,25 +707,6 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
               </div>
             )}
             <div className="day-list">
-              {dayMilestones.map((m) => (
-                <div key={m.id} className="line-item">
-                  <span className="mdot inline" />
-                  <span className={m.done ? 'struck' : ''}>{m.title}</span>
-                  <button
-                    className="icon"
-                    title="Delete milestone"
-                    onClick={() =>
-                      set((st) => ({
-                        ...st,
-                        milestones: st.milestones.filter((x) => x.id !== m.id),
-                        tasks: st.tasks.map((x) => (x.milestoneId === m.id ? { ...x, milestoneId: null } : x)),
-                      }))
-                    }
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
               {dayLogs.map((l) => (
                 <div key={l.id} className="line-item log-item">
                   {l.done ? <span className="lg-check" title="Task completed">✓</span> : <span className="lg-dot" />}
@@ -726,7 +731,7 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
                   )}
                 </div>
               ))}
-              {!dayMilestones.length && !dayLogs.length && !adding && <div className="muted small">Nothing on this day yet.</div>}
+              {!dayLogs.length && !adding && <div className="muted small">{dayMilestones.length ? `${dayMilestones.length === 1 ? 'A milestone is' : `${dayMilestones.length} milestones are`} set for this day, highlighted below. No logs yet.` : 'Nothing on this day yet.'}</div>}
             </div>
           </>
         )}
