@@ -353,8 +353,8 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
   const end = open ? addDays(t, 13 - weekday(t)) : goal.deadline
   const clamp = (d: string) => (d < from ? from : d > end ? end : d)
   const [day, setDay] = useState<string | null>(null) // the box picked on the grid
-  const [adding, setAdding] = useState<null | 'ms' | 'log'>(null)
-  const pick = (d: string | null) => (setDay(d), setAdding(null))
+  const [kind, setKind] = useState<'log' | 'ms'>('log')
+  const pick = (d: string | null) => setDay(d)
   const [msText, setMsText] = useState('')
   const [logText, setLogText] = useState('')
   const [editId, setEditId] = useState<string | null>(null)
@@ -368,9 +368,6 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
   const [taskText, setTaskText] = useState('')
   const [taskMs, setTaskMs] = useState('')
   const [taskRep, setTaskRep] = useState('')
-  const [newMs, setNewMs] = useState('')
-  const [newMsDate, setNewMsDate] = useState('')
-  const [msForm, setMsForm] = useState(false)
   const [drag, setDrag] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
@@ -408,6 +405,10 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
   const msByDay = new Map<string, string[]>()
   for (const m of milestones) msByDay.set(m.date, [...(msByDay.get(m.date) ?? []), m.title])
   const dayMilestones = milestones.filter((m) => m.date === day)
+  // what can be added to the picked day: logs only for today or earlier, milestones on any day of a real goal
+  const canLog = !!day && day <= t
+  const canMs = !goal.inbox
+  const mode: 'log' | 'ms' | null = !day ? null : canLog && canMs ? kind : canLog ? 'log' : canMs ? 'ms' : null
   // picking a day brings its milestone into view inside the panel (the page itself does not move)
   const dayPanel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -469,26 +470,6 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
     }))
     setMsText('')
   }
-  const addMilestoneOn = () => {
-    const date = newMsDate || clamp(t)
-    if (!newMs.trim()) return
-    set((st) => ({
-      ...st,
-      milestones: [
-        ...st.milestones,
-        {
-          id: uid(),
-          goalId: goal.id,
-          date,
-          title: newMs.trim(),
-          done: false,
-          createdAt: Date.now(),
-        },
-      ],
-    }))
-    setNewMs('')
-    pick(clamp(date))
-  }
   const addLog = () => {
     if (!logText.trim() || !day) return
     set((st) => ({
@@ -549,21 +530,7 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
     <>
       {!goal.inbox && (
         <div className="ms-sec">
-          <div className="ms-head">
-            <h3>Milestones</h3>
-            <button className={`small-btn ghost ${msForm ? 'on' : ''}`} onClick={() => setMsForm(!msForm)} aria-expanded={msForm}>
-              {msForm ? 'Close' : '+ Add milestone'}
-            </button>
-          </div>
-          {msForm && (
-            <div className="add-ms">
-              <input autoFocus placeholder="e.g. Finish chapter 3" value={newMs} onChange={(e) => setNewMs(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addMilestoneOn()} />
-              <input type="date" min={from} max={open ? undefined : end} value={newMsDate || clamp(t)} onChange={(e) => setNewMsDate(e.target.value)} title="The day this milestone is due" />
-              <button className="primary add-btn" disabled={!newMs.trim()} onClick={addMilestoneOn}>
-                Add
-              </button>
-            </div>
-          )}
+          <h3>Milestones</h3>
           {milestones.map((m) => {
             const mt = allTasks.filter((x) => x.milestoneId === m.id)
             const md = mt.filter((x) => x.status === 'done').length
@@ -623,7 +590,7 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
               </div>
             )
           })}
-          {!milestones.length && <div className="muted small pad-y">No milestones yet.</div>}
+          {!milestones.length && <div className="muted small pad-y">None yet. Pick a day on the grid above to set your first one.</div>}
         </div>
       )}
     </>
@@ -645,7 +612,17 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
                 <i className="on" />
               </span>
               <span>
-                <b>Select any box on the grid</b> <span className="muted">{goal.inbox ? 'to see or add a log for that day.' : 'to add a milestone or a log for that day.'}</span>
+                <b>Pick a day on the grid</b> <span className="muted">to add to it.</span>
+                <span className="hint-terms">
+                  <span>
+                    <span className="lg-dot" /> <b>Log</b> <span className="muted">{WHY.log}</span>
+                  </span>
+                  {!goal.inbox && (
+                    <span>
+                      <span className="mdot inline" /> <b>Milestone</b> <span className="muted">{WHY.ms}</span>
+                    </span>
+                  )}
+                </span>
               </span>
             </div>
         ) : (
@@ -659,52 +636,35 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
                 ×
               </button>
             </div>
-            <div className="day-actions">
-              {!goal.inbox && (
-                <button className={`day-act ${adding === 'ms' ? 'on' : ''}`} onClick={() => setAdding(adding === 'ms' ? null : 'ms')}>
-                  <span className="mdot inline" /> Add milestone
-                </button>
-              )}
-              {day <= t ? (
-                <button className={`day-act ${adding === 'log' ? 'on' : ''}`} onClick={() => setAdding(adding === 'log' ? null : 'log')}>
-                  <span className="lg-dot" /> Add log
-                </button>
-              ) : (
-                <span className="muted small day-note">Logs are for today or earlier.</span>
-              )}
-              {dayContent.length > 0 && (
-                <button className="day-act" onClick={() => setContent('day')} title="Notes and plans of action written on this day">
-                  View content
-                </button>
-              )}
-            </div>
-            {adding === 'ms' && (
-              <div className="day-entry">
-                <input
-                  autoFocus
-                  placeholder="What should be reached by this day?"
-                  value={msText}
-                  onChange={(e) => setMsText(e.target.value)}
-                  onKeyDown={(e) => (e.key === 'Enter' ? addMilestone() : e.key === 'Escape' && setAdding(null))}
-                />
-                <button className="primary" disabled={!msText.trim()} onClick={addMilestone}>
-                  Add
-                </button>
-              </div>
-            )}
-            {adding === 'log' && (
-              <div className="day-entry">
-                <input
-                  autoFocus
-                  placeholder="What did you get done?"
-                  value={logText}
-                  onChange={(e) => setLogText(e.target.value)}
-                  onKeyDown={(e) => (e.key === 'Enter' ? addLog() : e.key === 'Escape' && setAdding(null))}
-                />
-                <button className="primary" disabled={!logText.trim()} onClick={addLog}>
-                  Add
-                </button>
-              </div>
+            {mode ? (
+              <>
+                <div className="day-entry one">
+                  {canLog && canMs && (
+                    <div className="seg mini" role="tablist" aria-label="What to add">
+                      <button className={mode === 'log' ? 'on' : ''} onClick={() => setKind('log')}>
+                        <span className="lg-dot" /> Log
+                      </button>
+                      <button className={mode === 'ms' ? 'on' : ''} onClick={() => setKind('ms')}>
+                        <span className="mdot inline" /> Milestone
+                      </button>
+                    </div>
+                  )}
+                  <input
+                    key={mode}
+                    autoFocus
+                    placeholder={mode === 'ms' ? 'What to reach by this day?' : day === t ? 'What did you do today?' : 'What did you do that day?'}
+                    value={mode === 'ms' ? msText : logText}
+                    onChange={(e) => (mode === 'ms' ? setMsText : setLogText)(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (mode === 'ms' ? addMilestone() : addLog())}
+                  />
+                  <button className="primary" disabled={!(mode === 'ms' ? msText : logText).trim()} onClick={mode === 'ms' ? addMilestone : addLog}>
+                    Add
+                  </button>
+                </div>
+                <p className="muted small day-why">{mode === 'ms' ? WHY.ms : WHY.log}</p>
+              </>
+            ) : (
+              <p className="muted small day-why">Logs are for today or earlier. Pick a past day to add one.</p>
             )}
             <div className="day-list">
               {dayLogs.map((l) => (
@@ -731,7 +691,6 @@ function GoalDetail({ goal, ws, spaceName }: { goal: Goal; ws: Ws; spaceName?: s
                   )}
                 </div>
               ))}
-              {!dayLogs.length && !adding && <div className="muted small">{dayMilestones.length ? `${dayMilestones.length === 1 ? 'A milestone is' : `${dayMilestones.length} milestones are`} set for this day, highlighted below. No logs yet.` : 'Nothing on this day yet.'}</div>}
             </div>
           </>
         )}
@@ -1126,4 +1085,10 @@ function TaskOptions({ milestones, milestoneId, repeat, onMs, onRepeat }: { mile
       )}
     </div>
   )
+}
+
+/** One line each on what the two things are and why they are worth adding. */
+const WHY = {
+  log: 'One line on what you did. It lights up the day on the grid and keeps your streak going.',
+  ms: 'A checkpoint with a date on the way to the goal. Link tasks to it and its bar fills as you finish them.',
 }

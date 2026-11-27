@@ -4851,3 +4851,63 @@ select.ms-pick {
   padding-left: 8px;
   padding-right: 8px;
 }
+
+/* ---- one way to add to a day; the two terms explained where they are used ---- */
+.gp-day .day-title {
+  margin-bottom: 10px;
+}
+.day-entry.one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.day-entry.one .seg {
+  flex: 0 0 auto;
+}
+.day-entry.one .seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.day-entry.one input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 12px;
+}
+.day-entry.one .primary {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+}
+.day-why {
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+.gp-day .day-list:empty {
+  display: none;
+}
+.gp-day .day-hint {
+  align-items: flex-start;
+}
+.hint-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hint-terms .lg-dot,
+.hint-terms .mdot {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+@media (max-width: 520px) {
+  .day-entry.one {
+    flex-wrap: wrap;
+  }
+  .day-entry.one input {
+    flex-basis: 60%;
+  }
+}
